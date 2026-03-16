@@ -1,0 +1,109 @@
+{
+  "skill_name": "github-picks",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "今天有什么有趣的开源项目推荐吗？",
+      "expected_output": "生成一份中文 Markdown 报告到 ~/Documents/github-picks/，包含表格概览和 5 个项目的详细介绍，并记录推荐历史到 data/ 目录",
+      "files": [],
+      "assertions": [
+        {
+          "name": "report_file_created",
+          "type": "file_exists",
+          "description": "在 ~/Documents/github-picks/ 目录下生成了以日期命名的 .md 文件"
+        },
+        {
+          "name": "report_has_table",
+          "type": "content_contains",
+          "description": "报告包含 Markdown 表格（至少有 | 项目 | 语言 | Star | 等表头）"
+        },
+        {
+          "name": "five_projects",
+          "type": "content_check",
+          "description": "报告中详细介绍了恰好 5 个项目（有 ### 1. 到 ### 5. 的标题）"
+        },
+        {
+          "name": "chinese_content",
+          "type": "content_check",
+          "description": "报告主体使用中文撰写"
+        },
+        {
+          "name": "history_recorded",
+          "type": "file_exists",
+          "description": "data/history.json 被创建或更新，包含本次推荐记录"
+        },
+        {
+          "name": "dedup_updated",
+          "type": "file_exists",
+          "description": "data/recommended_repos.txt 被创建或更新"
+        },
+        {
+          "name": "no_fabricated_repos",
+          "type": "content_check",
+          "description": "推荐的项目是真实存在的 GitHub 仓库（URL 可访问）"
+        },
+        {
+          "name": "feedback_prompt",
+          "type": "content_contains",
+          "description": "报告末尾包含反馈引导语"
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "prompt": "给我推荐几个 GitHub 上最近比较火的项目，最好是 AI 相关的",
+      "expected_output": "生成的推荐中应偏向 AI 相关项目，同时满足所有基本格式要求",
+      "files": [],
+      "assertions": [
+        {
+          "name": "report_file_created",
+          "type": "file_exists",
+          "description": "在 ~/Documents/github-picks/ 目录下生成了 .md 文件"
+        },
+        {
+          "name": "ai_bias",
+          "type": "content_check",
+          "description": "至少 3 个推荐项目与 AI/ML/LLM 相关（通过 topics 或描述判断）"
+        },
+        {
+          "name": "five_projects",
+          "type": "content_check",
+          "description": "推荐了恰好 5 个项目"
+        },
+        {
+          "name": "no_duplicates_with_eval_0",
+          "type": "content_check",
+          "description": "与 eval-0 推荐的项目没有重复（如果 eval-0 的历史已记录）"
+        },
+        {
+          "name": "history_recorded",
+          "type": "file_exists",
+          "description": "推荐历史已记录"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "喜欢 1 和 3，不喜欢 2，4 和 5 没什么感觉",
+      "expected_output": "正确解析反馈，更新偏好模型，确认已记录",
+      "files": [],
+      "assertions": [
+        {
+          "name": "feedback_parsed",
+          "type": "behavior_check",
+          "description": "正确将序号映射到具体的 owner/repo 并调用 feedback 子命令"
+        },
+        {
+          "name": "preferences_updated",
+          "type": "file_exists",
+          "description": "data/preferences.json 被更新，包含新的偏好权重"
+        },
+        {
+          "name": "confirmation_message",
+          "type": "behavior_check",
+          "description": "输出中包含确认语句，告知用户偏好已记录"
+        }
+      ]
+    }
+  ]
+}
