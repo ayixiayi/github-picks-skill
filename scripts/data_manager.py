@@ -9,9 +9,27 @@
 
 import argparse
 import json
+import os
+import re
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
+
+
+# ---------------------------------------------------------------------------
+# Security: repo name validation
+# ---------------------------------------------------------------------------
+
+_REPO_NAME_RE = re.compile(r'^[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+$')
+
+
+def _validate_repo_name(name: str) -> str:
+    name = name.strip()
+    if not _REPO_NAME_RE.match(name):
+        print(f"错误: 非法仓库名 '{name}'，必须为 owner/repo 格式", file=sys.stderr)
+        sys.exit(1)
+    return name
 
 
 # ---------------------------------------------------------------------------
@@ -19,12 +37,16 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 
 def _ensure_dir(data_dir: str) -> Path:
-    p = Path(data_dir)
-    p.mkdir(parents=True, exist_ok=True)
+    p = Path(data_dir).resolve()
+    p.mkdir(parents=True, exist_ok=True, mode=0o700)
     return p
 
 
 def _load_json(path: Path, default):
+    path = path.resolve()
+    if path.is_symlink():
+        print(f"错误: 检测到符号链接 '{path}'，拒绝读取", file=sys.stderr)
+        sys.exit(1)
     if path.exists():
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
@@ -32,11 +54,27 @@ def _load_json(path: Path, default):
 
 
 def _save_json(path: Path, data):
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    path = path.resolve()
+    if path.exists() and path.is_symlink():
+        print(f"错误: 检测到符号链接 '{path}'，拒绝写入", file=sys.stderr)
+        sys.exit(1)
+    parent = path.parent
+    fd, tmp_path = tempfile.mkstemp(dir=str(parent), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, str(path))
+    except Exception:
+        os.unlink(tmp_path)
+        raise
 
 
 def _load_recommended_set(path: Path) -> set:
+    path = path.resolve()
+    if path.is_symlink():
+        print(f"错误: 检测到符号链接 '{path}'，拒绝读取", file=sys.stderr)
+        sys.exit(1)
     if path.exists():
         with open(path, "r", encoding="utf-8") as f:
             return {line.strip() for line in f if line.strip()}
@@ -44,8 +82,20 @@ def _load_recommended_set(path: Path) -> set:
 
 
 def _save_recommended_set(path: Path, repos: set):
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("\n".join(sorted(repos)) + "\n")
+    path = path.resolve()
+    if path.exists() and path.is_symlink():
+        print(f"错误: 检测到符号链接 '{path}'，拒绝写入", file=sys.stderr)
+        sys.exit(1)
+    parent = path.parent
+    fd, tmp_path = tempfile.mkstemp(dir=str(parent), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("\n".join(sorted(repos)) + "\n")
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, str(path))
+    except Exception:
+        os.unlink(tmp_path)
+        raise
 
 
 # ---------------------------------------------------------------------------
@@ -181,7 +231,7 @@ def cmd_record(args):
     prefs = _load_json(p["preferences"], _empty_preferences())
     recommended = _load_recommended_set(p["recommended"])
 
-    repos = [r.strip() for r in args.repos.split(",") if r.strip()]
+    repos = [_validate_repo_name(r) for r in args.repos.split(",") if r.strip()]
     if not repos:
         print("错误: --repos 不能为空", file=sys.stderr)
         sys.exit(1)
@@ -251,8 +301,8 @@ def cmd_feedback(args):
             print("错误: 没有推荐历史，无法记录反馈", file=sys.stderr)
             sys.exit(1)
 
-    liked = [r.strip() for r in (args.liked or "").split(",") if r.strip()]
-    disliked = [r.strip() for r in (args.disliked or "").split(",") if r.strip()]
+    liked = [_validate_repo_name(r) for r in (args.liked or "").split(",") if r.strip()]
+    disliked = [_validate_repo_name(r) for r in (args.disliked or "").split(",") if r.strip()]
 
     if not liked and not disliked:
         print("错误: --liked 和 --disliked 至少需要提供一个", file=sys.stderr)
@@ -284,6 +334,9 @@ def cmd_feedback(args):
 
     repo_meta = {}
     if args.repo_meta:
+        if len(args.repo_meta) > 100_000:
+            print("错误: --repo-meta 超过 100KB 限制", file=sys.stderr)
+            sys.exit(1)
         try:
             repo_meta = json.loads(args.repo_meta)
         except json.JSONDecodeError:

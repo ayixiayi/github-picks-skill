@@ -1,7 +1,9 @@
 import sys
 import json
 import html
+import re
 from datetime import datetime
+from urllib.parse import urlparse
 
 def format_stars(count):
     try:
@@ -44,6 +46,39 @@ def safe_escape(val):
     if val is None:
         return "N/A"
     return html.escape(str(val))
+
+
+def safe_url(val):
+    """Only allow https://github.com URLs. Block javascript:, data:, etc."""
+    if val is None:
+        return "#"
+    url_str = str(val).strip()
+    try:
+        parsed = urlparse(url_str)
+        if parsed.scheme not in ("http", "https"):
+            return "#"
+        if parsed.hostname and not parsed.hostname.endswith("github.com"):
+            return "#"
+        return html.escape(url_str, quote=True)
+    except Exception:
+        return "#"
+
+
+_COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
+
+def safe_lang_color(lang):
+    """Return a validated hex color for the language dot."""
+    color = get_lang_color(lang)
+    if _COLOR_RE.match(color):
+        return color
+    return "#8b949e"
+
+
+# Max field lengths to prevent DoS via huge inputs
+_MAX_DESC = 500
+_MAX_DETAIL = 5000
+_MAX_TOPIC = 100
+_MAX_NAME = 200
 
 def main():
     input_data = sys.stdin.read()
@@ -283,15 +318,15 @@ def main():
         
         for repo in repos:
             rank = safe_escape(repo.get("rank", "-"))
-            name = safe_escape(repo.get("full_name", "Unknown"))
-            url = safe_escape(repo.get("html_url", "#"))
+            name = safe_escape(repo.get("full_name", "Unknown")[:_MAX_NAME])
+            url = safe_url(repo.get("html_url"))
             stars = format_stars(repo.get("stargazers_count", 0))
             lang = safe_escape(repo.get("language", "N/A"))
-            desc = safe_escape(repo.get("description", ""))
+            desc = safe_escape(repo.get("description", "")[:_MAX_DESC])
             
             html_parts.append('<tr>')
             html_parts.append(f'<td class="td-rank">#{rank}</td>')
-            html_parts.append(f'<td><a href="{url}" target="_blank">{name}</a></td>')
+            html_parts.append(f'<td><a href="{url}" target="_blank" rel="noopener noreferrer">{name}</a></td>')
             html_parts.append(f'<td>⭐ {stars}</td>')
             html_parts.append(f'<td>{lang}</td>')
             html_parts.append(f'<td class="td-desc" title="{desc}">{desc[:50] + "..." if len(desc) > 50 else desc}</td>')
@@ -302,16 +337,16 @@ def main():
         html_parts.append('<h2 class="section-title">详细介绍</h2>')
         for repo in repos:
             rank = safe_escape(repo.get("rank", "-"))
-            name = safe_escape(repo.get("full_name", "Unknown"))
-            url = safe_escape(repo.get("html_url", "#"))
-            desc = safe_escape(repo.get("description", "暂无简介"))
+            name = safe_escape(repo.get("full_name", "Unknown")[:_MAX_NAME])
+            url = safe_url(repo.get("html_url"))
+            desc = safe_escape(repo.get("description", "暂无简介")[:_MAX_DESC])
             stars = format_stars(repo.get("stargazers_count", 0))
             lang = safe_escape(repo.get("language", "N/A"))
-            lang_color = get_lang_color(repo.get("language"))
+            lang_color = safe_lang_color(repo.get("language"))
             license_name = safe_escape(repo.get("license", "N/A"))
             created_at = safe_escape(repo.get("created_at", "N/A"))
             forks = format_stars(repo.get("forks_count", 0))
-            detail = repo.get("detail", "")
+            detail = repo.get("detail", "")[:_MAX_DETAIL]
             topics = repo.get("topics", [])
 
             html_parts.append('<div class="card">')
@@ -319,7 +354,7 @@ def main():
             html_parts.append('<div class="card-header">')
             html_parts.append('<div class="card-title-group">')
             html_parts.append(f'<span class="rank">#{rank}</span>')
-            html_parts.append(f'<a href="{url}" target="_blank" class="repo-name">{name}</a>')
+            html_parts.append(f'<a href="{url}" target="_blank" rel="noopener noreferrer" class="repo-name">{name}</a>')
             html_parts.append('</div>')
             
             html_parts.append('<div class="badges">')
@@ -335,8 +370,8 @@ def main():
 
             if topics:
                 html_parts.append('<div class="topics">')
-                for t in topics:
-                    html_parts.append(f'<span class="topic">{safe_escape(t)}</span>')
+                for t in topics[:20]:
+                    html_parts.append(f'<span class="topic">{safe_escape(str(t)[:_MAX_TOPIC])}</span>')
                 html_parts.append('</div>')
 
             if detail:
