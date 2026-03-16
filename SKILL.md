@@ -125,6 +125,42 @@ gh api "search/repositories?q=pushed:>$(date -d '7 days ago' +%Y-%m-%d)+stars:>1
 
 **报告语言**：全部使用中文，项目名保持英文原名。
 
+### 第四步 B：生成 HTML 报告
+
+在生成 Markdown 报告后，同时生成一份适合手机浏览的 HTML 报告。使用 `{SKILL_DIR}/scripts/html_report.py`：
+
+```bash
+echo '{JSON_DATA}' | python3 {SKILL_DIR}/scripts/html_report.py > ~/Documents/github-picks/{YYYY-MM-DD}.html
+```
+
+其中 `{JSON_DATA}` 是如下格式的 JSON：
+
+```json
+{
+  "date": "2026-03-16",
+  "theme": "今日主题描述（如：AI自动化研究 × 开发者工具）",
+  "repos": [
+    {
+      "rank": 1,
+      "full_name": "owner/repo",
+      "description": "一句话英文描述",
+      "stargazers_count": 1890,
+      "language": "Python",
+      "html_url": "https://github.com/owner/repo",
+      "created_at": "2026-03-11",
+      "license": "MIT",
+      "forks_count": 93,
+      "topics": ["ai", "automation"],
+      "detail": "2-4 段中文详细介绍"
+    }
+  ]
+}
+```
+
+HTML 报告是暗色卡片式布局，自包含（无外部依赖），适配手机屏幕。用户可以直接在手机浏览器打开。
+
+**每次推荐必须同时生成 `.md` 和 `.html` 两个文件。**
+
 ### 第五步：记录推荐历史
 
 推荐完成后，立即将本次推荐记录到历史中：
